@@ -9,7 +9,7 @@
 import { EDITORIAL_PALETTES, FILM_PACKS } from './presets.js';
 import { normalizeFps, retimeFilm } from '../engine/renderer.js';
 
-const SYSTEM_DIRECTOR_PROMPT = `你是 Chiaki Motion Studio 的总导演（灵感源自 qianqiucn/Chiakis-video-skill）。
+const SYSTEM_DIRECTOR_PROMPT = `你是 KomaFlow（格流）的总导演（理念灵感源自 qianqiucn/Chiakis-video-skill）。
 你的任务是把用户的一句话创意，编排成 16:9 确定性网页动效短片 JSON（支持 24 / 60 / 120 fps）。
 严禁输出任何 Markdown 代码块之外的废话，只返回严格合法的 JSON 对象，结构如下：
 {
@@ -96,7 +96,7 @@ export async function generateFilmFromPrompt({
       return {
         film: local,
         source: 'local-fallback',
-        directorNote: `远端模型请求失败（${err.message}），已自动切换本地 Chiaki 导演引擎生成 ${local.scenes.length} 个镜头（${targetFps}fps）。`,
+        directorNote: `远端模型请求失败（${err.message}），已自动切换 KomaFlow 本地导演引擎生成 ${local.scenes.length} 个镜头（${targetFps}fps）。`,
       };
     }
   }
@@ -422,7 +422,7 @@ export function buildDeterministicFilm({ prompt, pack, palette, durationSec = 12
         {
           id: 'sc4-meta',
           type: 'text',
-          text: 'DIRECTED BY CHIAKI MOTION STUDIO',
+          text: 'DIRECTED BY KOMAFLOW',
           x: 640,
           y: 508,
           fontSize: 15,

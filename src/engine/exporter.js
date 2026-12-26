@@ -29,9 +29,9 @@ export function exportFramePng(canvas, filmTitle, frameIndex) {
 }
 
 export function exportFilmJson(film) {
-  const safe = sanitizeName(film.title || 'chiaki-film');
+  const safe = sanitizeName(film.title || 'komaflow-film');
   const blob = new Blob([JSON.stringify(film, null, 2)], { type: 'application/json;charset=utf-8' });
-  downloadBlob(blob, `${safe}.chiaki.json`);
+  downloadBlob(blob, `${safe}.koma.json`);
 }
 
 /**
@@ -90,7 +90,7 @@ export async function exportVideoWebM(film, { resolution = '720p', mode = 'final
 
   recorder.stop();
   const blob = await stopped;
-  const safe = sanitizeName(film.title || 'chiaki-film');
+  const safe = sanitizeName(film.title || 'komaflow-film');
   downloadBlob(blob, `${safe}_${resolution}_${fps}fps.webm`);
   return blob;
 }
@@ -99,14 +99,14 @@ export async function exportVideoWebM(film, { resolution = '720p', mode = 'final
  * Export a standalone single-file HTML film player that runs deterministically in any browser.
  */
 export function exportStandaloneHtml(film) {
-  const safe = sanitizeName(film.title || 'chiaki-film');
+  const safe = sanitizeName(film.title || 'komaflow-film');
   const filmJson = JSON.stringify(film).replace(/</g, '\\u003c');
   const html = `<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
-<title>${escapeHtml(film.title || 'Chiaki Film')} · Deterministic Web Film</title>
+<title>${escapeHtml(film.title || 'KomaFlow Film')} · KomaFlow Deterministic Film</title>
 <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+SC:wght@400;600;700;900&family=Noto+Serif+SC:wght@600;700&display=swap" rel="stylesheet">
 <style>
   *{box-sizing:border-box;margin:0;padding:0}

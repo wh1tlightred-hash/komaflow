@@ -1,8 +1,24 @@
 {
-  "name": "chiaki-motion-studio",
-  "private": true,
-  "version": "1.0.0",
-  "description": "AI-driven deterministic 24fps motion design studio inspired by Chiakis-video-skill",
+  "name": "komaflow",
+  "private": false,
+  "version": "1.1.0",
+  "license": "MIT",
+  "description": "KomaFlow (格流) — One sentence in, a 24/60/120fps deterministic motion film out. AI-powered frame-accurate motion design studio inspired by Chiakis-video-skill.",
+  "keywords": [
+    "motion-design",
+    "ai-video",
+    "deterministic-animation",
+    "120fps",
+    "60fps",
+    "24fps",
+    "canvas",
+    "kinetic-typography",
+    "chiaki"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/wh1tlightred-hash/komaflow.git"
+  },
   "type": "module",
   "scripts": {
     "dev": "vite",

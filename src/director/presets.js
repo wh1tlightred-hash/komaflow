@@ -43,7 +43,7 @@ export const FILM_PACKS = [
 export const EDITORIAL_PALETTES = [
   {
     id: 'chiaki-red',
-    name: '黑白红 (Chiaki)',
+    name: '黑白红 (Koma)',
     bg: '#101012',
     fg: '#F5F3EE',
     accent: '#E5392E',
@@ -84,7 +84,7 @@ export const EDITORIAL_PALETTES = [
 ];
 
 /**
- * 5 Signature Demo Films (ready to play, scrub, annotate in 审片室, and export).
+ * 4 Signature Demo Films (ready to play, scrub, annotate in 审片室, and export).
  */
 export const DEMO_FILMS = [
   {
@@ -109,7 +109,7 @@ export const DEMO_FILMS = [
           {
             id: 'el-1-kicker',
             type: 'text',
-            text: 'CHIAKI MOTION ENGINE · 24FPS',
+            text: 'KOMAFLOW ENGINE · FRAME BY FRAME',
             x: 640,
             y: 235,
             fontSize: 16,
@@ -392,7 +392,7 @@ export const DEMO_FILMS = [
           {
             id: 'el-4-brand',
             type: 'text',
-            text: 'CHIAKI MOTION STUDIO',
+            text: 'KOMAFLOW STUDIO',
             x: 640,
             y: 516,
             fontSize: 16,

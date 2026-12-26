@@ -1,0 +1,89 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 420" width="1280" height="420" role="img" aria-label="KomaFlow 格流 — 一句话，变成片">
+  <defs>
+    <radialGradient id="glow" cx="50%" cy="46%" r="55%">
+      <stop offset="0%" stop-color="#E5392E" stop-opacity="0.14"/>
+      <stop offset="55%" stop-color="#141418" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="arcGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#E5392E" stop-opacity="0.25"/>
+      <stop offset="50%" stop-color="#E5392E" stop-opacity="1"/>
+      <stop offset="100%" stop-color="#E5392E" stop-opacity="0.35"/>
+    </linearGradient>
+    <clipPath id="cardClip">
+      <rect width="1280" height="420" rx="14"/>
+    </clipPath>
+  </defs>
+
+  <g clip-path="url(#cardClip)">
+    <!-- Deep Darkroom Background -->
+    <rect width="1280" height="420" fill="#0E0E11"/>
+    <rect width="1280" height="420" fill="url(#glow)"/>
+
+    <!-- Subtle Editorial Halftone Corner Dots -->
+    <g fill="#F4F2ED" opacity="0.12">
+      <circle cx="1180" cy="48" r="2.2"/><circle cx="1200" cy="48" r="2.8"/><circle cx="1220" cy="48" r="3.4"/>
+      <circle cx="1200" cy="68" r="2.2"/><circle cx="1220" cy="68" r="2.8"/><circle cx="1220" cy="88" r="2.0"/>
+      <circle cx="60" cy="332" r="2.0"/><circle cx="60" cy="352" r="2.8"/><circle cx="80" cy="352" r="2.2"/>
+      <circle cx="60" cy="372" r="3.4"/><circle cx="80" cy="372" r="2.8"/><circle cx="100" cy="372" r="2.0"/>
+    </g>
+
+    <!-- Viewfinder Registration Brackets -->
+    <g stroke="#F4F2ED" stroke-opacity="0.28" stroke-width="1.6" fill="none">
+      <path d="M 36 58 L 36 32 L 62 32"/>
+      <path d="M 1218 32 L 1244 32 L 1244 58"/>
+      <path d="M 36 362 L 36 388 L 62 388"/>
+      <path d="M 1218 388 L 1244 388 L 1244 362"/>
+    </g>
+
+    <!-- Top Metadata Bar -->
+    <circle cx="62" cy="54" r="4.5" fill="#E5392E"/>
+    <text x="76" y="58" fill="#A19F99" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" letter-spacing="1.6" font-weight="600">
+      REC · 24 / 60 / 120 FPS · 16:9 · DETERMINISTIC MOTION STUDIO
+    </text>
+    <text x="1218" y="58" text-anchor="end" fill="#6F6D68" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" letter-spacing="1.2" font-weight="600">
+      INSPIRED BY CHIAKI VIDEO · MIT
+    </text>
+
+    <!-- Orbital Geometry Accent -->
+    <circle cx="640" cy="186" r="158" fill="none" stroke="#F4F2ED" stroke-opacity="0.06" stroke-width="1.2"/>
+    <path d="M 760 95 A 158 158 0 0 1 796 186" fill="none" stroke="#E5392E" stroke-opacity="0.45" stroke-width="2" stroke-linecap="round"/>
+
+    <!-- Main KOMAFLOW Brand Wordmark + Vermilion Period -->
+    <text x="614" y="182" text-anchor="middle" fill="#F4F2ED" font-family="'Space Grotesk', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="84" font-weight="800" letter-spacing="10">
+      KOMAFLOW
+    </text>
+    <!-- Signature Red Period + Impact Echo Ring -->
+    <circle cx="904" cy="171" r="14" fill="#E5392E"/>
+    <circle cx="904" cy="171" r="24" fill="none" stroke="#E5392E" stroke-opacity="0.38" stroke-width="2"/>
+
+    <!-- Chinese Tagline -->
+    <text x="640" y="232" text-anchor="middle" fill="#F4F2ED" font-family="'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="24" font-weight="700" letter-spacing="6">
+      格 流 · 一 句 话 ， 变 成 片
+    </text>
+    <text x="640" y="264" text-anchor="middle" fill="#9A9891" font-family="'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="14.5" letter-spacing="1.2">
+      说完那句话，句号就是播放键 —— 不靠抽卡猜画面，每一格（コマ）精确写成代码
+    </text>
+
+    <!-- Parabolic Arc Passing Through 6 Stations -->
+    <path d="M 160 340 Q 640 282 1120 340" fill="none" stroke="url(#arcGrad)" stroke-width="2.4" stroke-linecap="round"/>
+
+    <!-- 6 Workflow Nodes -->
+    <g font-family="'Noto Sans SC', 'PingFang SC', sans-serif" font-size="12" font-weight="600" text-anchor="middle">
+      <circle cx="240" cy="331" r="5" fill="#E5392E"/><text x="240" y="354" fill="#D4D2CC">01 导演</text>
+      <circle cx="400" cy="318" r="5" fill="#E5392E"/><text x="400" y="341" fill="#D4D2CC">02 粗样</text>
+      <circle cx="560" cy="312" r="5" fill="#E5392E"/><text x="560" y="335" fill="#D4D2CC">03 审片画圈</text>
+      <circle cx="720" cy="312" r="5" fill="#E5392E"/><text x="720" y="335" fill="#D4D2CC">04 局部精修</text>
+      <circle cx="880" cy="318" r="5" fill="#E5392E"/><text x="880" y="341" fill="#D4D2CC">05 120FPS</text>
+      <circle cx="1040" cy="331" r="5" fill="#E5392E"/><text x="1040" y="354" fill="#D4D2CC">06 2K出片</text>
+    </g>
+
+    <!-- Bottom Micro Render-Status Strip (Green / Yellow / Green) -->
+    <rect x="64" y="380" width="360" height="4" rx="2" fill="#2EB872"/>
+    <rect x="430" y="380" width="240" height="4" rx="2" fill="#E5A924"/>
+    <rect x="676" y="380" width="260" height="4" rx="2" fill="#2EB872"/>
+    <rect x="942" y="380" width="274" height="4" rx="2" fill="#2EB872"/>
+
+    <!-- Outer Border -->
+    <rect x="0.5" y="0.5" width="1279" height="419" rx="13.5" fill="none" stroke="#FFFFFF" stroke-opacity="0.1"/>
+  </g>
+</svg>

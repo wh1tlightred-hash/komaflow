@@ -90,7 +90,7 @@ export async function applyReviewPatch({ film, packet, aiConfig = {} }) {
 
   // 3. Color adjustments
   const colorMap = [
-    [/(红|朱红|主色|red)/i, '#E5392E', 'Chiaki 红'],
+    [/(红|朱红|主色|red)/i, '#E5392E', '朱红'],
     [/(白|纯白|white)/i, '#F5F3EE', '纸白'],
     [/(黑|暗黑|black)/i, '#101012', '墨黑'],
     [/(金|琥珀|黄|amber|gold|yellow)/i, '#E89B2D', '琥珀金'],

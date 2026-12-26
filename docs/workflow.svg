@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 230" width="1200" height="230" role="img" aria-label="KomaFlow 六站工作流">
+  <rect width="1200" height="230" rx="12" fill="#111114" stroke="#FFFFFF" stroke-opacity="0.1"/>
+
+  <text x="36" y="38" fill="#A19F99" font-family="ui-monospace, Menlo, monospace" font-size="11" letter-spacing="1.6" font-weight="700">
+    HOW ONE SENTENCE BECOMES A DETERMINISTIC FILM · 你只出现三次
+  </text>
+
+  <!-- Connecting rail -->
+  <line x1="90" y1="110" x2="1110" y2="110" stroke="#E5392E" stroke-opacity="0.45" stroke-width="2" stroke-dasharray="5 5"/>
+
+  <!-- Step Cards -->
+  <g font-family="'Noto Sans SC', 'PingFang SC', sans-serif">
+    <!-- 1 -->
+    <rect x="34" y="68" width="166" height="84" rx="8" fill="#1A1A1F" stroke="#E5392E" stroke-opacity="0.7"/>
+    <text x="50" y="92" fill="#E5392E" font-family="ui-monospace, monospace" font-size="11" font-weight="700">01 · 说一句话 ★</text>
+    <text x="50" y="114" fill="#F4F2ED" font-size="14" font-weight="700">挑片种与帧率</text>
+    <text x="50" y="135" fill="#8E8B84" font-size="11">5 片种 · 24/60/120fps</text>
+
+    <!-- 2 -->
+    <rect x="226" y="68" width="166" height="84" rx="8" fill="#1A1A1F" stroke="#FFFFFF" stroke-opacity="0.12"/>
+    <text x="242" y="92" fill="#A19F99" font-family="ui-monospace, monospace" font-size="11" font-weight="700">02 · 导演写码</text>
+    <text x="242" y="114" fill="#F4F2ED" font-size="14" font-weight="700">逐格分镜蓝图</text>
+    <text x="242" y="135" fill="#8E8B84" font-size="11">本地引擎或外接 LLM</text>
+
+    <!-- 3 -->
+    <rect x="418" y="68" width="166" height="84" rx="8" fill="#1A1A1F" stroke="#E5392E" stroke-opacity="0.7"/>
+    <text x="434" y="92" fill="#E5392E" font-family="ui-monospace, monospace" font-size="11" font-weight="700">03 · 看粗样 ★</text>
+    <text x="434" y="114" fill="#F4F2ED" font-size="14" font-weight="700">线框配真音轨</text>
+    <text x="434" y="135" fill="#8E8B84" font-size="11">先核对卡点与构图</text>
+
+    <!-- 4 -->
+    <rect x="610" y="68" width="166" height="84" rx="8" fill="#1A1A1F" stroke="#E5392E" stroke-opacity="0.7"/>
+    <text x="626" y="92" fill="#E5392E" font-family="ui-monospace, monospace" font-size="11" font-weight="700">04 · 审片画圈 ★</text>
+    <text x="626" y="114" fill="#F4F2ED" font-size="14" font-weight="700">局部精修此段</text>
+    <text x="626" y="135" fill="#8E8B84" font-size="11">红黄绿条 · 别处不动</text>
+
+    <!-- 5 -->
+    <rect x="802" y="68" width="166" height="84" rx="8" fill="#1A1A1F" stroke="#FFFFFF" stroke-opacity="0.12"/>
+    <text x="818" y="92" fill="#A19F99" font-family="ui-monospace, monospace" font-size="11" font-weight="700">05 · 叠素材层</text>
+    <text x="818" y="114" fill="#F4F2ED" font-size="14" font-weight="700">程序化透明光效</text>
+    <text x="818" y="135" fill="#8E8B84" font-size="11">网点/光丝/取景框/颗粒</text>
+
+    <!-- 6 -->
+    <rect x="994" y="68" width="172" height="84" rx="8" fill="#1A1A1F" stroke="#2EB872" stroke-opacity="0.65"/>
+    <text x="1010" y="92" fill="#2EB872" font-family="ui-monospace, monospace" font-size="11" font-weight="700">06 · 确定性出片</text>
+    <text x="1010" y="114" fill="#F4F2ED" font-size="14" font-weight="700">720p / 2K / HTML</text>
+    <text x="1010" y="135" fill="#8E8B84" font-size="11">WebM · 单文件网页片</text>
+  </g>
+
+  <!-- Legend -->
+  <text x="36" y="196" fill="#7A7872" font-family="'Noto Sans SC', sans-serif" font-size="12">
+    ★ 标记为你介入拍板的 3 个关键节点；其余分镜编排、波形重拍识别、无损升帧重定时与渲染均由 KomaFlow 自动完成。
+  </text>
+</svg>

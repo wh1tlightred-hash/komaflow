@@ -15,8 +15,8 @@ import { ReviewCanvas } from './ui/reviewCanvas.js';
 import { TimelineView } from './ui/timeline.js';
 import { renderInspector } from './ui/inspector.js';
 
-const STORAGE_AI_KEY = 'chiaki_studio_ai_config_v1';
-const STORAGE_PREFS_KEY = 'chiaki_studio_prefs_v1';
+const STORAGE_AI_KEY = 'komaflow_ai_config_v1';
+const STORAGE_PREFS_KEY = 'komaflow_prefs_v1';
 
 // Core Application State
 const state = {
@@ -733,7 +733,7 @@ function bindEvents() {
     if (!state.activeReviewSelection) return;
     const note = reviewNoteInput.value.trim() || '请优化此处画面细节';
     const payload = {
-      tool: 'chiaki-motion-studio-review',
+      tool: 'komaflow-review',
       filmTitle: state.film.title,
       fps: normalizeFps(state.film.fps),
       frame: state.activeReviewSelection.frame,
@@ -829,7 +829,7 @@ function bindEvents() {
   document.getElementById('export-json-btn').addEventListener('click', () => {
     exportDropdown.hidden = true;
     exportFilmJson(state.film);
-    showToast('已导出分镜代码 (.chiaki.json)');
+    showToast('已导出分镜代码 (.koma.json)');
   });
   document.getElementById('export-png-btn').addEventListener('click', () => {
     exportDropdown.hidden = true;
