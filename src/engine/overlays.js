@@ -45,7 +45,7 @@ export const OVERLAY_CATALOG = [
     name: '胶片颗粒',
     en: 'Film Grain',
     category: '纹理',
-    desc: '24fps 逐格随机种子细颗粒，避免画面过平',
+    desc: '逐格确定性随机种子细颗粒（适配 24/60/120fps）',
   },
   {
     id: 'scanlines',
@@ -74,10 +74,12 @@ export const TRANSITION_TYPES = [
 /**
  * Draw a named procedural overlay in virtual 1280x720 space.
  */
-export function drawOverlay(ctx, overlayId, { width, height, frame, localFrame, sceneDuration, palette, seed = 101 }) {
+export function drawOverlay(ctx, overlayId, { width, height, frame, localFrame, sceneDuration, fps = 24, palette, seed = 101 }) {
   const accent = palette?.accent || '#E5392E';
   const fg = palette?.fg || '#F4F2ED';
   const progress = sceneDuration > 0 ? clamp(localFrame / sceneDuration) : 0;
+  const safeFps = Math.max(1, fps);
+  const timeSec = frame / safeFps;
 
   ctx.save();
   switch (overlayId) {
@@ -149,7 +151,7 @@ export function drawOverlay(ctx, overlayId, { width, height, frame, localFrame, 
       ctx.stroke();
 
       // Top-left REC dot + timecode
-      const blink = Math.floor(frame / 12) % 2 === 0;
+      const blink = Math.floor(timeSec * 2) % 2 === 0;
       ctx.fillStyle = accent;
       ctx.globalAlpha = blink ? 0.92 : 0.3;
       ctx.beginPath();
@@ -161,9 +163,11 @@ export function drawOverlay(ctx, overlayId, { width, height, frame, localFrame, 
       ctx.font = '500 13px "JetBrains Mono", monospace';
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
-      const sec = Math.floor(frame / 24);
-      const fr = frame % 24;
-      const tc = `24FPS · 00:${String(sec).padStart(2, '0')}:${String(fr).padStart(2, '0')} · F${String(frame).padStart(3, '0')}`;
+      const sec = Math.floor(frame / safeFps);
+      const fr = frame % safeFps;
+      const frDigits = safeFps >= 100 ? 3 : 2;
+      const totalDigits = safeFps >= 100 ? 4 : 3;
+      const tc = `${safeFps}FPS · 00:${String(sec).padStart(2, '0')}:${String(fr).padStart(frDigits, '0')} · F${String(frame).padStart(totalDigits, '0')}`;
       ctx.fillText(tc, m + 30, m + 18);
       break;
     }
@@ -171,7 +175,7 @@ export function drawOverlay(ctx, overlayId, { width, height, frame, localFrame, 
     case 'orbitRings': {
       const cx = width * 0.5;
       const cy = height * 0.5;
-      const rot = frame * 0.012;
+      const rot = timeSec * 0.288;
       ctx.translate(cx, cy);
 
       ctx.strokeStyle = hexToRgba(fg, 0.11);
@@ -201,12 +205,12 @@ export function drawOverlay(ctx, overlayId, { width, height, frame, localFrame, 
       for (let i = 0; i < count; i++) {
         const baseX = rng() * width;
         const baseY = rng() * height;
-        const speedX = (rng() - 0.5) * 1.4;
-        const speedY = -0.5 - rng() * 1.2;
+        const speedX = (rng() - 0.5) * 33.6;
+        const speedY = -12 - rng() * 28.8;
         const radius = 1.2 + rng() * 2.6;
-        const x = ((baseX + frame * speedX) % width + width) % width;
-        const y = ((baseY + frame * speedY) % height + height) % height;
-        const alpha = 0.14 + 0.2 * Math.sin(frame * 0.08 + i * 1.7);
+        const x = ((baseX + timeSec * speedX) % width + width) % width;
+        const y = ((baseY + timeSec * speedY) % height + height) % height;
+        const alpha = 0.14 + 0.2 * Math.sin(timeSec * 1.92 + i * 1.7);
         ctx.fillStyle = i % 5 === 0 ? accent : fg;
         ctx.globalAlpha = clamp(alpha, 0.05, 0.45);
         ctx.beginPath();
@@ -240,7 +244,7 @@ export function drawOverlay(ctx, overlayId, { width, height, frame, localFrame, 
     }
 
     case 'diagonalBands': {
-      const offset = (frame * 3) % 64;
+      const offset = (timeSec * 72) % 64;
       ctx.strokeStyle = hexToRgba(accent, 0.18);
       ctx.lineWidth = 6;
       for (let x = -120; x < 240; x += 28) {

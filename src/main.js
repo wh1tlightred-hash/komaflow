@@ -1,5 +1,5 @@
 import './style.css';
-import { getFilmMetrics, getSceneAtFrame, renderFrame } from './engine/renderer.js';
+import { getFilmMetrics, getSceneAtFrame, normalizeFps, renderFrame, retimeFilm } from './engine/renderer.js';
 import { AudioEngine, SYNTH_TRACKS } from './engine/audio.js';
 import { OVERLAY_CATALOG } from './engine/overlays.js';
 import {
@@ -43,6 +43,7 @@ const filmTitleInput = document.getElementById('film-title-input');
 const filmPackPill = document.getElementById('film-pack-pill');
 const directorPromptInput = document.getElementById('director-prompt');
 const packSelect = document.getElementById('pack-select');
+const fpsSelect = document.getElementById('fps-select');
 const durationInput = document.getElementById('duration-input');
 const palettePicker = document.getElementById('palette-picker');
 const generateFilmBtn = document.getElementById('generate-film-btn');
@@ -56,6 +57,7 @@ const codeEditor = document.getElementById('code-editor');
 const codeError = document.getElementById('code-error');
 
 const currentSceneLabel = document.getElementById('current-scene-label');
+const resolutionTag = document.getElementById('resolution-tag');
 const tcDisplay = document.getElementById('tc-display');
 const frameDisplay = document.getElementById('frame-display');
 const playPauseBtn = document.getElementById('btn-play-pause');
@@ -72,6 +74,8 @@ const reviewNoteInput = document.getElementById('review-note-input');
 
 const exportMenuBtn = document.getElementById('export-menu-btn');
 const exportDropdown = document.getElementById('export-dropdown');
+const export720Desc = document.getElementById('export-720-desc');
+const export2kDesc = document.getElementById('export-2k-desc');
 const exportOverlay = document.getElementById('export-overlay');
 const exportStatusText = document.getElementById('export-status-text');
 const exportProgressBar = document.getElementById('export-progress-bar');
@@ -94,7 +98,8 @@ const timeline = new TimelineView(document.getElementById('timeline-root'), {
     const range = metrics.ranges[idx];
     if (range) {
       pausePlayback();
-      seekToFrame(range.startFrame + Math.min(18, Math.floor(range.duration * 0.4)));
+      const offset = Math.min(Math.round(metrics.fps * 0.75), Math.floor(range.duration * 0.4));
+      seekToFrame(range.startFrame + offset);
     }
     refreshInspectorAndLibrary();
   },
@@ -111,8 +116,9 @@ const reviewCanvas = new ReviewCanvas(reviewCanvasEl, ({ bbox, points }) => {
     bbox,
     points,
   };
+  const fDigits = info.metrics.fps >= 100 ? 4 : 3;
   reviewBanner.hidden = true;
-  reviewFrameTag.textContent = `F${String(state.currentFrame).padStart(3, '0')} · ${state.activeReviewSelection.timecode} · ${state.activeReviewSelection.sceneName}`;
+  reviewFrameTag.textContent = `F${String(state.currentFrame).padStart(fDigits, '0')} · ${state.activeReviewSelection.timecode} · ${state.activeReviewSelection.sceneName}`;
   reviewPopover.hidden = false;
   reviewNoteInput.focus();
 });
@@ -134,32 +140,80 @@ function init() {
   updateAiStatusIndicator();
   loadFilm(cloneFilm(DEMO_FILMS[0]), {
     initialFrame: 28,
-    logMessage: '已载入样片《一个句号》：按 Space 播放，或按 R 打开审片室圈选画面局部修改。',
+    logMessage: '已载入样片《一个句号》：支持 24 / 60 / 120fps 自由切换，按 Space 播放或按 R 打开审片室。',
   });
 
   bindEvents();
   requestAnimationFrame(playbackLoop);
 }
 
+function syncFpsUi(fps) {
+  const safeFps = normalizeFps(fps);
+  fpsSelect.value = String(safeFps);
+  document.querySelectorAll('.fps-btn').forEach((btn) => {
+    btn.classList.toggle('is-active', Number(btn.dataset.fps) === safeFps);
+  });
+  resolutionTag.textContent = `16:9 · 1280×720 · ${safeFps}FPS`;
+  if (export720Desc) export720Desc.textContent = `1280×720 · ${safeFps}fps 确定性渲染`;
+  if (export2kDesc) export2kDesc.textContent = `2560×1440 · ${safeFps}fps 高码率成片`;
+}
+
+function switchFilmFps(targetFps) {
+  const nextFps = normalizeFps(targetFps);
+  const oldMetrics = getFilmMetrics(state.film);
+  if (oldMetrics.fps === nextFps) {
+    syncFpsUi(nextFps);
+    return;
+  }
+
+  const wasPlaying = state.playing;
+  pausePlayback();
+  const currentSec = state.currentFrame / oldMetrics.fps;
+  state.film = retimeFilm(state.film, nextFps);
+
+  const nextMetrics = getFilmMetrics(state.film);
+  if (audioEngine.customBuffer) {
+    audioEngine.analyzeAudioBuffer(audioEngine.customBuffer, nextMetrics.totalFrames, nextFps);
+  } else {
+    audioEngine.setSynthTrack(audioEngine.trackId, nextMetrics.totalFrames, nextFps);
+  }
+  state.film.beatFrames = audioEngine.beatFrames;
+
+  syncFpsUi(nextFps);
+  syncCodeEditor();
+
+  const mappedFrame = Math.min(nextMetrics.totalFrames - 1, Math.round(currentSec * nextFps));
+  seekToFrame(mappedFrame);
+  state.film.scenes.forEach((_, idx) => markSceneDirtyThenClean(idx));
+  refreshInspectorAndLibrary();
+  renderTimeline();
+
+  addLog(`帧率已切换至 ${nextFps}fps（共 ${nextMetrics.totalFrames} 格，时长保持 ${nextMetrics.durationSec.toFixed(1)}s 不变）。`);
+  showToast(`已切换至 ${nextFps}fps · 共 ${nextMetrics.totalFrames} 格`);
+  if (wasPlaying) startPlayback();
+}
+
 function loadFilm(film, { initialFrame = 0, logMessage = '' } = {}) {
   state.film = film;
+  state.film.fps = normalizeFps(film.fps);
   state.selectedSceneIndex = 0;
   state.sceneStates = (film.scenes || []).map(() => 'clean');
 
-  const metrics = getFilmMetrics(film);
-  audioEngine.setSynthTrack(film.audioTrack || 'editorial', metrics.totalFrames, metrics.fps);
+  const metrics = getFilmMetrics(state.film);
+  audioEngine.setSynthTrack(state.film.audioTrack || 'editorial', metrics.totalFrames, metrics.fps);
   state.film.beatFrames = audioEngine.beatFrames;
 
-  filmTitleInput.value = film.title || '未命名短片';
-  directorPromptInput.value = film.prompt || '';
-  packSelect.value = film.pack || 'graphic';
-  audioTrackSelect.value = film.audioTrack || 'editorial';
+  filmTitleInput.value = state.film.title || '未命名短片';
+  directorPromptInput.value = state.film.prompt || '';
+  packSelect.value = state.film.pack || 'graphic';
+  audioTrackSelect.value = state.film.audioTrack || 'editorial';
   durationInput.value = Math.max(4, Math.round(metrics.durationSec));
-  state.selectedPaletteId = film.palette?.id || EDITORIAL_PALETTES[0].id;
+  state.selectedPaletteId = state.film.palette?.id || EDITORIAL_PALETTES[0].id;
 
-  const packObj = FILM_PACKS.find((p) => p.id === film.pack) || FILM_PACKS[0];
+  const packObj = FILM_PACKS.find((p) => p.id === state.film.pack) || FILM_PACKS[0];
   filmPackPill.textContent = packObj.name;
 
+  syncFpsUi(metrics.fps);
   renderPalettePicker();
   renderDemoCards();
   syncCodeEditor();
@@ -175,8 +229,9 @@ function seekToFrame(frame) {
   state.currentFrame = Math.max(0, Math.min(metrics.totalFrames - 1, Math.floor(frame)));
   const info = renderFrame(stageCtx, state.film, state.currentFrame, { mode: state.mode });
 
+  const fDigits = metrics.fps >= 100 ? 4 : 3;
   tcDisplay.textContent = formatTimecode(state.currentFrame, metrics.fps);
-  frameDisplay.textContent = `F${String(state.currentFrame).padStart(3, '0')} / ${metrics.totalFrames}`;
+  frameDisplay.textContent = `F${String(state.currentFrame).padStart(fDigits, '0')} / ${metrics.totalFrames}`;
   currentSceneLabel.textContent = info.scene?.name || '空镜头';
   timeline.updatePlayhead(state.currentFrame, metrics.totalFrames);
 
@@ -205,28 +260,31 @@ function refreshInspectorAndLibrary() {
       renderFrame(stageCtx, state.film, state.currentFrame, { mode: state.mode });
       if (rebuildTimeline) {
         const metrics = getFilmMetrics(state.film);
-        if (!audioEngine.customBuffer) {
+        if (audioEngine.customBuffer) {
+          audioEngine.analyzeAudioBuffer(audioEngine.customBuffer, metrics.totalFrames, metrics.fps);
+        } else {
           audioEngine.setSynthTrack(audioEngine.trackId, metrics.totalFrames, metrics.fps);
-          state.film.beatFrames = audioEngine.beatFrames;
         }
+        state.film.beatFrames = audioEngine.beatFrames;
         renderTimeline();
       }
     },
     onAddElement: (sceneIdx, type) => {
       const sc = state.film.scenes[sceneIdx];
       if (!sc) return;
+      const scale = normalizeFps(state.film.fps) / 24;
       const base = {
         id: `el-${Date.now().toString(36).slice(-4)}`,
         x: 640,
         y: 360,
         color: type === 'text' ? 'fg' : 'accent',
-        enterFrame: 6,
-        inFrames: 12,
+        enterFrame: Math.round(6 * scale),
+        inFrames: Math.round(12 * scale),
       };
       if (type === 'text') {
         sc.elements.push({ ...base, type: 'text', text: '新增动态标题', fontSize: 54, weight: 800, motion: 'type.chars' });
       } else if (type === 'period') {
-        sc.elements.push({ ...base, type: 'period', radius: 18, motion: 'move.pop', impactFrame: 12 });
+        sc.elements.push({ ...base, type: 'period', radius: 18, motion: 'move.pop', impactFrame: Math.round(12 * scale) });
       } else {
         sc.elements.push({ ...base, type: 'bar', w: 360, h: 4, growX: true, motion: 'move.rise' });
       }
@@ -248,13 +306,15 @@ function refreshInspectorAndLibrary() {
     },
     onAddScene: () => {
       const n = state.film.scenes.length + 1;
+      const fps = normalizeFps(state.film.fps);
+      const scale = fps / 24;
       state.film.scenes.push({
         id: `sc-${Date.now().toString(36).slice(-4)}`,
         name: `0${n} · 新镜头`,
-        durationFrames: 60,
+        durationFrames: Math.round(fps * 2.5),
         bg: state.film.palette?.bg || '#101012',
         transition: 'pushLeft',
-        transitionFrames: 8,
+        transitionFrames: Math.round(8 * scale),
         overlays: ['viewfinder'],
         elements: [
           {
@@ -267,8 +327,8 @@ function refreshInspectorAndLibrary() {
             weight: 800,
             color: 'fg',
             motion: 'type.chars',
-            enterFrame: 6,
-            inFrames: 14,
+            enterFrame: Math.round(6 * scale),
+            inFrames: Math.round(14 * scale),
           },
         ],
       });
@@ -277,11 +337,15 @@ function refreshInspectorAndLibrary() {
       state.selectedSceneIndex = newIdx;
       markSceneDirtyThenClean(newIdx);
       const metrics = getFilmMetrics(state.film);
-      audioEngine.setSynthTrack(audioEngine.trackId, metrics.totalFrames, metrics.fps);
+      if (audioEngine.customBuffer) {
+        audioEngine.analyzeAudioBuffer(audioEngine.customBuffer, metrics.totalFrames, metrics.fps);
+      } else {
+        audioEngine.setSynthTrack(audioEngine.trackId, metrics.totalFrames, metrics.fps);
+      }
       syncCodeEditor();
       renderTimeline();
       refreshInspectorAndLibrary();
-      seekToFrame(metrics.ranges[newIdx].startFrame + 16);
+      seekToFrame(metrics.ranges[newIdx].startFrame + Math.round(16 * scale));
     },
     onDeleteScene: (sceneIdx) => {
       if (state.film.scenes.length <= 1) return;
@@ -331,8 +395,9 @@ function renderOverlayLibrary() {
     });
   });
 
+  const activeFps = normalizeFps(state.film.fps);
   const globalList = [
-    { id: 'filmGrain', label: '胶片颗粒 (24fps)' },
+    { id: 'filmGrain', label: `胶片颗粒 (${activeFps}fps)` },
     { id: 'viewfinder', label: '全局取景框时码' },
     { id: 'scanlines', label: '微扫描线' },
   ];
@@ -401,9 +466,11 @@ function renderDemoCards() {
       if (!found) return;
       pausePlayback();
       setReviewMode(false);
-      loadFilm(cloneFilm(found), {
-        initialFrame: 16,
-        logMessage: `已切换样片《${found.title}》。`,
+      const activeFps = normalizeFps(state.film.fps);
+      const prepared = activeFps === 24 ? cloneFilm(found) : retimeFilm(found, activeFps);
+      loadFilm(prepared, {
+        initialFrame: Math.round((16 / 24) * activeFps),
+        logMessage: `已切换样片《${found.title}》（${activeFps}fps）。`,
       });
     });
   });
@@ -426,14 +493,16 @@ function markSceneDirtyThenClean(sceneIndex) {
   }, 650);
 }
 
-// Playback Engine (Strict 24fps)
-let lastFrameTime = 0;
+// Real-Time Elapsed-Clock Playback Engine (24 / 60 / 120 FPS accurate on any display refresh rate)
+let playbackOriginTime = 0;
+let playbackOriginFrame = 0;
 
 function startPlayback() {
   if (state.reviewMode) setReviewMode(false);
   state.playing = true;
   playPauseBtn.textContent = '❚❚';
-  lastFrameTime = performance.now();
+  playbackOriginTime = performance.now();
+  playbackOriginFrame = state.currentFrame;
   const metrics = getFilmMetrics(state.film);
   audioEngine.startPlayback(state.currentFrame, metrics.fps);
 }
@@ -452,15 +521,15 @@ function togglePlayback() {
 function playbackLoop(now) {
   if (state.playing) {
     const metrics = getFilmMetrics(state.film);
-    const frameMs = 1000 / metrics.fps;
-    if (now - lastFrameTime >= frameMs) {
-      lastFrameTime = now - ((now - lastFrameTime) % frameMs);
-      const next = (state.currentFrame + 1) % metrics.totalFrames;
-      if (next === 0) {
+    const elapsedSec = Math.max(0, (now - playbackOriginTime) / 1000);
+    const rawFrame = Math.floor(playbackOriginFrame + elapsedSec * metrics.fps);
+    const targetFrame = rawFrame % metrics.totalFrames;
+    if (targetFrame !== state.currentFrame) {
+      if (targetFrame < state.currentFrame) {
         audioEngine.startPlayback(0, metrics.fps);
       }
-      seekToFrame(next);
-      audioEngine.tickFrame(next, metrics.fps);
+      seekToFrame(targetFrame);
+      audioEngine.tickFrame(targetFrame, metrics.fps);
     }
   }
   requestAnimationFrame(playbackLoop);
@@ -512,6 +581,17 @@ function bindEvents() {
     });
   });
 
+  // Frame Rate Switch (24 / 60 / 120 FPS)
+  document.querySelectorAll('.fps-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      switchFilmFps(Number(btn.dataset.fps));
+    });
+  });
+
+  fpsSelect.addEventListener('change', (e) => {
+    switchFilmFps(Number(e.target.value));
+  });
+
   // Film Title Inline Edit
   filmTitleInput.addEventListener('input', (e) => {
     state.film.title = e.target.value;
@@ -536,12 +616,13 @@ function bindEvents() {
         packId: packSelect.value,
         paletteId: state.selectedPaletteId,
         durationSec: Number(durationInput.value) || 12,
+        fps: Number(fpsSelect.value) || 24,
         preferences: state.preferences,
         aiConfig: state.aiConfig,
       });
       loadFilm(result.film, { initialFrame: 0, logMessage: result.directorNote });
       startPlayback();
-      showToast('导演完成，开始 24fps 播放');
+      showToast(`导演完成，开始 ${result.film.fps}fps 播放`);
     } finally {
       generateFilmBtn.disabled = false;
       generateFilmBtn.querySelector('span:last-child').textContent = '开始导演 · 生成分镜';
@@ -654,6 +735,7 @@ function bindEvents() {
     const payload = {
       tool: 'chiaki-motion-studio-review',
       filmTitle: state.film.title,
+      fps: normalizeFps(state.film.fps),
       frame: state.activeReviewSelection.frame,
       timecode: state.activeReviewSelection.timecode,
       sceneIndex: state.activeReviewSelection.sceneIndex,
@@ -714,8 +796,9 @@ function bindEvents() {
     exportDropdown.hidden = true;
     pausePlayback();
     setReviewMode(false);
+    const fps = normalizeFps(state.film.fps);
     exportOverlay.hidden = false;
-    exportStatusText.textContent = `正在渲染 ${resolution === '2k' ? '2K 母版 (2560×1440)' : '720p 预览 (1280×720)'}...`;
+    exportStatusText.textContent = `正在渲染 ${resolution === '2k' ? '2K 母版 (2560×1440)' : '720p 预览 (1280×720)'} · ${fps}fps...`;
     exportProgressBar.style.width = '0%';
     try {
       await exportVideoWebM(state.film, {
@@ -726,7 +809,7 @@ function bindEvents() {
           exportFrameCounter.textContent = `${cur} / ${total}`;
         },
       });
-      addLog(`已导出 ${resolution.toUpperCase()} 24fps 视频 (.webm)。`);
+      addLog(`已导出 ${resolution.toUpperCase()} ${fps}fps 视频 (.webm)。`);
       showToast('视频导出完成');
     } catch (err) {
       showToast(`导出失败：${err.message}`);
@@ -740,7 +823,7 @@ function bindEvents() {
   document.getElementById('export-html-film').addEventListener('click', () => {
     exportDropdown.hidden = true;
     exportStandaloneHtml(state.film);
-    addLog('已导出独立网页片 (.film.html)，任意浏览器双击即可播放。');
+    addLog(`已导出 ${normalizeFps(state.film.fps)}fps 独立网页片 (.film.html)，任意浏览器双击即可播放。`);
     showToast('已导出独立网页片 (.film.html)');
   });
   document.getElementById('export-json-btn').addEventListener('click', () => {
@@ -810,17 +893,19 @@ function bindEvents() {
     const tag = document.activeElement?.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
 
+    const fps = normalizeFps(state.film.fps);
+    const bigStep = Math.max(6, Math.round(fps / 4));
     if (e.code === 'Space') {
       e.preventDefault();
       togglePlayback();
     } else if (e.key === 'ArrowLeft') {
       e.preventDefault();
       pausePlayback();
-      seekToFrame(state.currentFrame - (e.shiftKey ? 6 : 1));
+      seekToFrame(state.currentFrame - (e.shiftKey ? bigStep : 1));
     } else if (e.key === 'ArrowRight') {
       e.preventDefault();
       pausePlayback();
-      seekToFrame(state.currentFrame + (e.shiftKey ? 6 : 1));
+      seekToFrame(state.currentFrame + (e.shiftKey ? bigStep : 1));
     } else if (e.key === 'r' || e.key === 'R') {
       e.preventDefault();
       setReviewMode(!state.reviewMode);
@@ -875,11 +960,13 @@ function showToast(msg) {
 }
 
 function formatTimecode(frame, fps = 24) {
-  const totalSec = frame / fps;
+  const safeFps = normalizeFps(fps);
+  const totalSec = frame / safeFps;
   const mins = Math.floor(totalSec / 60);
   const secs = Math.floor(totalSec % 60);
-  const remFrames = frame % fps;
-  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}.${String(remFrames).padStart(2, '0')}`;
+  const remFrames = frame % safeFps;
+  const frDigits = safeFps >= 100 ? 3 : 2;
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}.${String(remFrames).padStart(frDigits, '0')}`;
 }
 
 function loadJson(key, fallback) {

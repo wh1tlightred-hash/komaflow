@@ -7,9 +7,10 @@
  *   so users get high-craft, tailored motion films immediately with zero API setup.
  */
 import { EDITORIAL_PALETTES, FILM_PACKS } from './presets.js';
+import { normalizeFps, retimeFilm } from '../engine/renderer.js';
 
 const SYSTEM_DIRECTOR_PROMPT = `你是 Chiaki Motion Studio 的总导演（灵感源自 qianqiucn/Chiakis-video-skill）。
-你的任务是把用户的一句话创意，编排成 16:9 24fps 确定性网页动效短片 JSON。
+你的任务是把用户的一句话创意，编排成 16:9 确定性网页动效短片 JSON（支持 24 / 60 / 120 fps）。
 严禁输出任何 Markdown 代码块之外的废话，只返回严格合法的 JSON 对象，结构如下：
 {
   "title": "短片标题(4-14字)",
@@ -43,7 +44,15 @@ const SYSTEM_DIRECTOR_PROMPT = `你是 Chiaki Motion Studio 的总导演（灵�
     }
   ]
 }
-构图画布固定 1280x720，请设计 3 到 5 个节奏紧凑、字号克制有层次的镜头，保持高反差排版美感。`;
+构图画布固定 1280x720，所有帧数（durationFrames、enterFrame、inFrames、transitionFrames）请严格按用户要求的 fps 换算。请设计 3 到 5 个节奏紧凑、字号克制有层次的镜头，保持高反差排版美感。`;
+
+export function detectFpsFromPrompt(prompt, fallbackFps = 24) {
+  const s = String(prompt || '');
+  if (/(?:120\s*(?:fps|帧|hz))/i.test(s)) return 120;
+  if (/(?:60\s*(?:fps|帧|hz))/i.test(s)) return 60;
+  if (/(?:24\s*(?:fps|帧))/i.test(s)) return 24;
+  return normalizeFps(fallbackFps);
+}
 
 /**
  * Generate a deterministic Film JSON from a one-sentence brief.
@@ -53,10 +62,12 @@ export async function generateFilmFromPrompt({
   packId = 'graphic',
   paletteId = 'chiaki-red',
   durationSec = 12,
+  fps = 24,
   preferences = {},
   aiConfig = {},
 }) {
   const cleanPrompt = String(prompt || '').trim() || '一句话，变成片：黑白红极简片头';
+  const targetFps = detectFpsFromPrompt(cleanPrompt, fps);
   const palette = EDITORIAL_PALETTES.find((p) => p.id === paletteId) || EDITORIAL_PALETTES[0];
   const pack = FILM_PACKS.find((p) => p.id === packId) || FILM_PACKS[0];
 
@@ -68,23 +79,24 @@ export async function generateFilmFromPrompt({
         pack,
         palette,
         durationSec,
+        fps: targetFps,
         preferences,
         aiConfig,
       });
       if (llmFilm && Array.isArray(llmFilm.scenes) && llmFilm.scenes.length > 0) {
         return {
-          film: normalizeFilm(llmFilm, cleanPrompt, pack.id, palette),
+          film: normalizeFilm(llmFilm, cleanPrompt, pack.id, palette, targetFps),
           source: 'llm',
-          directorNote: `已通过 ${aiConfig.model || 'LLM API'} 导演完成 ${llmFilm.scenes.length} 个确定性镜头。`,
+          directorNote: `已通过 ${aiConfig.model || 'LLM API'} 导演完成 ${llmFilm.scenes.length} 个确定性镜头（${targetFps}fps）。`,
         };
       }
     } catch (err) {
       // Gracefully fallback to local director while surfacing the warning
-      const local = buildDeterministicFilm({ prompt: cleanPrompt, pack, palette, durationSec, preferences });
+      const local = buildDeterministicFilm({ prompt: cleanPrompt, pack, palette, durationSec, fps: targetFps, preferences });
       return {
         film: local,
         source: 'local-fallback',
-        directorNote: `远端模型请求失败（${err.message}），已自动切换本地 Chiaki 导演引擎生成 ${local.scenes.length} 个镜头。`,
+        directorNote: `远端模型请求失败（${err.message}），已自动切换本地 Chiaki 导演引擎生成 ${local.scenes.length} 个镜头（${targetFps}fps）。`,
       };
     }
   }
@@ -94,21 +106,22 @@ export async function generateFilmFromPrompt({
     pack,
     palette,
     durationSec,
+    fps: targetFps,
     preferences,
   });
 
   return {
     film: localFilm,
     source: 'local',
-    directorNote: `已按「${pack.name}」片种与「${palette.name}」色板编排 ${localFilm.scenes.length} 个镜头（共 ${totalFramesOf(localFilm)} 格 / 24fps）。`,
+    directorNote: `已按「${pack.name}」片种与「${palette.name}」色板编排 ${localFilm.scenes.length} 个镜头（共 ${totalFramesOf(localFilm)} 格 / ${targetFps}fps）。`,
   };
 }
 
-async function callLiveDirectorApi({ prompt, pack, palette, durationSec, preferences, aiConfig }) {
+async function callLiveDirectorApi({ prompt, pack, palette, durationSec, fps = 24, preferences, aiConfig }) {
   const prefNote = preferences?.rules || preferences?.taste
     ? `\n用户个人档偏好：要求=${preferences.rules || '无'}；品味=${preferences.taste || '无'}`
     : '';
-  const userMessage = `一句话需求：${prompt}\n片种：${pack.name} (${pack.id})\n期望总时长：约 ${durationSec} 秒 (${Math.round(durationSec * 24)} 格)\n建议色板：bg=${palette.bg}, fg=${palette.fg}, accent=${palette.accent}${prefNote}`;
+  const userMessage = `一句话需求：${prompt}\n片种：${pack.name} (${pack.id})\n目标帧率：${fps} fps\n期望总时长：约 ${durationSec} 秒 (${Math.round(durationSec * fps)} 格)\n建议色板：bg=${palette.bg}, fg=${palette.fg}, accent=${palette.accent}${prefNote}`;
 
   const res = await fetch(aiConfig.endpoint, {
     method: 'POST',
@@ -150,9 +163,10 @@ export function extractJsonBlock(text) {
  * Parses natural-language clauses, numbers, tone keywords, and film pack rules
  * to synthesize a tailored, high-craft multi-scene film.
  */
-export function buildDeterministicFilm({ prompt, pack, palette, durationSec = 12, preferences = {} }) {
-  const fps = 24;
-  const totalTargetFrames = Math.max(96, Math.min(720, Math.round(durationSec * fps)));
+export function buildDeterministicFilm({ prompt, pack, palette, durationSec = 12, fps = 24, preferences = {} }) {
+  const targetFps = normalizeFps(fps);
+  const baseFps = 24;
+  const totalBaseFrames = Math.max(96, Math.min(720, Math.round(durationSec * baseFps)));
 
   // Detect palette overrides directly from prompt text
   let activePalette = { ...palette };
@@ -165,7 +179,7 @@ export function buildDeterministicFilm({ prompt, pack, palette, durationSec = 12
   // Extract meaningful clauses from user sentence
   const cleaned = prompt
     .replace(/^(请|帮我|给我)?(做|制作|生成|设计)(一支|一个|一段)?/g, '')
-    .replace(/\d+\s*(秒|s|S|分钟)/g, '')
+    .replace(/\d+\s*(秒|s|S|分钟|fps|FPS|帧|hz|Hz)/g, '')
     .trim();
 
   const clauses = cleaned
@@ -179,13 +193,16 @@ export function buildDeterministicFilm({ prompt, pack, palette, durationSec = 12
   const closingLine = (clauses[3] || `${mainTitle}。`).slice(0, 20);
 
   // Extract any number mentioned in prompt for type.roll showcase
-  const numMatch = prompt.match(/(\d+(?:\.\d+)?)\s*(%|fps|FPS|倍|年|天|小时|万|亿|K|k)?/);
-  const metricNum = numMatch ? parseFloat(numMatch[1]) : (pack.id === 'mv' ? 128 : 24);
-  const metricSuffix = numMatch?.[2] ? ` ${numMatch[2].toUpperCase()}` : (pack.id === 'mv' ? ' BPM' : ' FPS');
+  const numMatch = prompt.match(/(\d+(?:\.\d+)?)\s*(%|fps|FPS|帧|倍|年|天|小时|万|亿|K|k)?/);
+  const metricNum = numMatch ? parseFloat(numMatch[1]) : (pack.id === 'mv' ? 128 : targetFps);
+  const rawSuffix = numMatch?.[2];
+  const metricSuffix = rawSuffix
+    ? (rawSuffix === '帧' ? ' FPS' : ` ${rawSuffix.toUpperCase()}`)
+    : (pack.id === 'mv' ? ' BPM' : ' FPS');
 
   const sceneCount = 4;
-  const baseDur = Math.floor(totalTargetFrames / sceneCount);
-  const rem = totalTargetFrames - baseDur * sceneCount;
+  const baseDur = Math.floor(totalBaseFrames / sceneCount);
+  const rem = totalBaseFrames - baseDur * sceneCount;
 
   const isFast = pack.id === 'mv';
   const useSerif = pack.id === 'concept' || pack.id === 'explainer' || /衬线|文艺|历史|诗/.test(prompt + (preferences.taste || ''));
@@ -204,7 +221,7 @@ export function buildDeterministicFilm({ prompt, pack, palette, durationSec = 12
         {
           id: 'sc1-badge',
           type: 'badge',
-          text: `${pack.en.toUpperCase()} · 24FPS`,
+          text: `${pack.en.toUpperCase()} · ${targetFps}FPS`,
           x: 640,
           y: 210,
           fontSize: 13,
@@ -420,17 +437,19 @@ export function buildDeterministicFilm({ prompt, pack, palette, durationSec = 12
     },
   ];
 
-  return {
+  const baseFilm = {
     id: `film-${Date.now()}`,
     title: mainTitle.slice(0, 14),
     prompt,
     pack: pack.id,
-    fps,
+    fps: baseFps,
     audioTrack: pack.defaultTrack || 'editorial',
     palette: activePalette,
     globalOverlays: ['filmGrain'],
     scenes,
   };
+
+  return targetFps === baseFps ? baseFilm : retimeFilm(baseFilm, targetFps);
 }
 
 function getPackFallback(packId, slot) {
@@ -444,23 +463,27 @@ function getPackFallback(packId, slot) {
   return (map[packId] || map.graphic)[slot] || '帧级确定性动效';
 }
 
-function normalizeFilm(film, prompt, packId, palette) {
+function normalizeFilm(film, prompt, packId, palette, targetFps = 24) {
+  const fps = normalizeFps(film.fps || targetFps);
+  const minFrames = Math.max(12, Math.round(fps * 0.5));
+  const maxFrames = fps * 12;
+  const defaultFrames = Math.round(fps * 2.5);
   return {
     id: film.id || `film-${Date.now()}`,
     title: film.title || 'AI 导演作品',
     prompt,
     pack: film.pack || packId,
-    fps: 24,
+    fps,
     audioTrack: film.audioTrack || 'editorial',
     palette: film.palette || palette,
     globalOverlays: Array.isArray(film.globalOverlays) ? film.globalOverlays : ['filmGrain'],
     scenes: film.scenes.map((sc, i) => ({
       id: sc.id || `sc-${i + 1}`,
       name: sc.name || `0${i + 1} · 镜头`,
-      durationFrames: Math.max(24, Math.min(240, Number(sc.durationFrames) || 60)),
+      durationFrames: Math.max(minFrames, Math.min(maxFrames, Number(sc.durationFrames) || defaultFrames)),
       bg: sc.bg || (film.palette?.bg ?? palette.bg),
       transition: sc.transition || (i === 0 ? 'cut' : 'pushLeft'),
-      transitionFrames: sc.transitionFrames || 8,
+      transitionFrames: sc.transitionFrames || Math.round((fps / 24) * 8),
       overlays: Array.isArray(sc.overlays) ? sc.overlays : [],
       camera: sc.camera || {},
       elements: Array.isArray(sc.elements) ? sc.elements : [],
@@ -469,5 +492,5 @@ function normalizeFilm(film, prompt, packId, palette) {
 }
 
 function totalFramesOf(film) {
-  return (film.scenes || []).reduce((sum, s) => sum + (s.durationFrames || 48), 0);
+  return (film.scenes || []).reduce((sum, s) => sum + (s.durationFrames || (film.fps || 24) * 2), 0);
 }

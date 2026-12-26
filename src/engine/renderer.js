@@ -9,15 +9,72 @@ import { drawOverlay, drawTransition, hexToRgba } from './overlays.js';
 export const VIRTUAL_WIDTH = 1280;
 export const VIRTUAL_HEIGHT = 720;
 export const DEFAULT_FPS = 24;
+export const SUPPORTED_FPS = [24, 60, 120];
+
+export function normalizeFps(value) {
+  const n = Number(value);
+  if (SUPPORTED_FPS.includes(n)) return n;
+  return DEFAULT_FPS;
+}
+
+/**
+ * Retime an entire film cleanly from its current fps to targetFps (24 / 60 / 120),
+ * preserving exact real-time duration, pacing, transitions, and keyframe timing.
+ */
+export function retimeFilm(film, targetFps) {
+  const nextFps = normalizeFps(targetFps);
+  const prevFps = normalizeFps(film?.fps || DEFAULT_FPS);
+  const copy = JSON.parse(JSON.stringify(film));
+  if (prevFps === nextFps) {
+    copy.fps = nextFps;
+    return copy;
+  }
+
+  const ratio = nextFps / prevFps;
+  copy.fps = nextFps;
+  copy.scenes = (copy.scenes || []).map((sc) => {
+    const nextScene = {
+      ...sc,
+      durationFrames: Math.max(Math.round(nextFps * 0.5), Math.round((sc.durationFrames || prevFps * 2) * ratio)),
+    };
+    if (typeof sc.transitionFrames === 'number') {
+      nextScene.transitionFrames = Math.max(2, Math.round(sc.transitionFrames * ratio));
+    }
+    nextScene.elements = (sc.elements || []).map((el) => {
+      const nextEl = { ...el };
+      if (typeof el.enterFrame === 'number') nextEl.enterFrame = Math.round(el.enterFrame * ratio);
+      if (typeof el.exitFrame === 'number') nextEl.exitFrame = Math.round(el.exitFrame * ratio);
+      if (typeof el.inFrames === 'number') nextEl.inFrames = Math.max(1, Math.round(el.inFrames * ratio));
+      if (typeof el.outFrames === 'number') nextEl.outFrames = Math.max(1, Math.round(el.outFrames * ratio));
+      if (typeof el.impactFrame === 'number') nextEl.impactFrame = Math.round(el.impactFrame * ratio);
+      if (typeof el.staggerFrames === 'number') nextEl.staggerFrames = Number((el.staggerFrames * ratio).toFixed(2));
+      if (el.arcPath) {
+        nextEl.arcPath = {
+          ...el.arcPath,
+          ...(typeof el.arcPath.startFrame === 'number' ? { startFrame: Math.round(el.arcPath.startFrame * ratio) } : {}),
+          ...(typeof el.arcPath.endFrame === 'number' ? { endFrame: Math.round(el.arcPath.endFrame * ratio) } : {}),
+        };
+      }
+      return nextEl;
+    });
+    return nextScene;
+  });
+
+  if (Array.isArray(copy.beatFrames)) {
+    copy.beatFrames = copy.beatFrames.map((bf) => Math.round(bf * ratio));
+  }
+  return copy;
+}
 
 /**
  * Compute total frame count and scene timeline ranges.
  */
 export function getFilmMetrics(film) {
-  const fps = film.fps || DEFAULT_FPS;
+  const fps = normalizeFps(film?.fps || DEFAULT_FPS);
+  const minSceneFrames = Math.max(12, Math.round(fps * 0.5));
   let cursor = 0;
   const ranges = (film.scenes || []).map((scene, index) => {
-    const duration = Math.max(12, Math.round(scene.durationFrames || fps * 2));
+    const duration = Math.max(minSceneFrames, Math.round(scene.durationFrames || fps * 2));
     const startFrame = cursor;
     const endFrame = cursor + duration;
     cursor = endFrame;
@@ -109,6 +166,8 @@ export function renderFrame(ctx, film, frameIndex, opts = {}) {
 
   const info = getSceneAtFrame(film, frameIndex);
   const { scene, localFrame, duration, frame, metrics } = info;
+  const fps = metrics.fps;
+  const rateScale = fps / 24;
   const palette = film.palette || { bg: '#111112', fg: '#F4F2ED', accent: '#E5392E', muted: '#8A8882' };
 
   ctx.save();
@@ -143,7 +202,7 @@ export function renderFrame(ctx, film, frameIndex, opts = {}) {
 
   // In animatic (粗样) mode, draw subtle composition safe guides
   if (mode === 'animatic') {
-    drawAnimaticGuides(ctx, scene, localFrame, duration, frame, metrics.fps);
+    drawAnimaticGuides(ctx, scene, localFrame, duration, frame, fps);
   }
 
   // 2. Render background overlays (texture/orbit layers)
@@ -156,6 +215,7 @@ export function renderFrame(ctx, film, frameIndex, opts = {}) {
         frame,
         localFrame,
         sceneDuration: duration,
+        fps,
         palette,
         seed: hashSeed(scene.id || scene.name || 'scene'),
       });
@@ -166,9 +226,9 @@ export function renderFrame(ctx, film, frameIndex, opts = {}) {
   const elements = scene.elements || [];
   for (let i = 0; i < elements.length; i++) {
     const el = elements[i];
-    const m = evaluateElementMotion(el, localFrame, duration);
+    const m = evaluateElementMotion(el, localFrame, duration, fps);
     if (!m.visible) continue;
-    drawElement(ctx, el, m, { localFrame, sceneDuration: duration, frame, palette, mode });
+    drawElement(ctx, el, m, { localFrame, sceneDuration: duration, frame, fps, palette, mode });
   }
 
   ctx.restore(); // end camera transform
@@ -183,6 +243,7 @@ export function renderFrame(ctx, film, frameIndex, opts = {}) {
         frame,
         localFrame,
         sceneDuration: duration,
+        fps,
         palette,
         seed: hashSeed((scene.id || 'sc') + ov),
       });
@@ -195,6 +256,7 @@ export function renderFrame(ctx, film, frameIndex, opts = {}) {
         frame,
         localFrame,
         sceneDuration: duration,
+        fps,
         palette,
         seed: hashSeed('global-' + ov),
       });
@@ -207,13 +269,14 @@ export function renderFrame(ctx, film, frameIndex, opts = {}) {
       width: VIRTUAL_WIDTH,
       height: VIRTUAL_HEIGHT,
       palette,
-      duration: scene.transitionFrames || 10,
+      duration: scene.transitionFrames || Math.round(10 * rateScale),
     });
   }
 
   // 6. Optional beat hit micro-indicator in animatic mode
   if (mode === 'animatic' && Array.isArray(film.beatFrames)) {
-    const nearBeat = film.beatFrames.some((bf) => Math.abs(bf - frame) <= 1);
+    const beatTol = Math.max(1, Math.round(rateScale));
+    const nearBeat = film.beatFrames.some((bf) => Math.abs(bf - frame) <= beatTol);
     if (nearBeat) {
       ctx.strokeStyle = '#E5392E';
       ctx.lineWidth = 6;
@@ -274,7 +337,8 @@ function resolveColor(token, palette) {
   return token;
 }
 
-function drawElement(ctx, el, m, { localFrame, palette, mode }) {
+function drawElement(ctx, el, m, { localFrame, fps = 24, palette, mode }) {
+  const rateScale = Math.max(1, fps) / 24;
   const color = mode === 'animatic'
     ? (el.color === 'accent' || el.color === palette.accent ? '#E5392E' : '#D8D6D0')
     : resolveColor(el.color, palette);
@@ -283,7 +347,7 @@ function drawElement(ctx, el, m, { localFrame, palette, mode }) {
   ctx.globalAlpha = m.opacity * (el.opacity ?? 1);
 
   if (el.type === 'arc') {
-    drawArcElement(ctx, el, m, color, localFrame, mode);
+    drawArcElement(ctx, el, m, color, localFrame, fps, mode);
     ctx.restore();
     return;
   }
@@ -293,7 +357,7 @@ function drawElement(ctx, el, m, { localFrame, palette, mode }) {
 
   // Optional quadratic arc flight path for period/dot/icon
   if (el.arcPath) {
-    const { x1, y1, cx, cy, x2, y2, startFrame = el.enterFrame ?? 0, endFrame = (el.enterFrame ?? 0) + 24 } = el.arcPath;
+    const { x1, y1, cx, cy, x2, y2, startFrame = el.enterFrame ?? 0, endFrame = (el.enterFrame ?? 0) + fps } = el.arcPath;
     const t = ease(el.curve || 'expoOut', invLerp(startFrame, endFrame, localFrame));
     const u = 1 - t;
     x = u * u * x1 + 2 * u * t * cx + t * t * x2;
@@ -306,20 +370,22 @@ function drawElement(ctx, el, m, { localFrame, palette, mode }) {
 
   switch (el.type) {
     case 'text':
-      drawTextElement(ctx, el, m, color, palette, localFrame, mode);
+      drawTextElement(ctx, el, m, color, palette, localFrame, fps, mode);
       break;
 
     case 'dot':
     case 'period': {
       const r = el.radius || 22;
+      const squashFrames = Math.max(4, Math.round(8 * rateScale));
+      const haloFrames = Math.max(8, Math.round(14 * rateScale));
       // Optional squash on impact
       const impactFrame = el.impactFrame;
       let sx = 1;
       let sy = 1;
       if (typeof impactFrame === 'number') {
         const dt = localFrame - impactFrame;
-        if (dt >= 0 && dt < 8) {
-          const squash = Math.sin((dt / 8) * Math.PI) * 0.28;
+        if (dt >= 0 && dt < squashFrames) {
+          const squash = Math.sin((dt / squashFrames) * Math.PI) * 0.28;
           sx = 1 + squash;
           sy = 1 - squash;
         }
@@ -343,8 +409,8 @@ function drawElement(ctx, el, m, { localFrame, palette, mode }) {
         ctx.arc(0, 0, r, 0, Math.PI * 2);
         ctx.fill();
         // Subtle echo halo on impact
-        if (typeof impactFrame === 'number' && localFrame >= impactFrame && localFrame < impactFrame + 14) {
-          const ep = (localFrame - impactFrame) / 14;
+        if (typeof impactFrame === 'number' && localFrame >= impactFrame && localFrame < impactFrame + haloFrames) {
+          const ep = (localFrame - impactFrame) / haloFrames;
           ctx.strokeStyle = hexToRgba(color, (1 - ep) * 0.7);
           ctx.lineWidth = 2.5;
           ctx.beginPath();
@@ -418,7 +484,8 @@ function drawElement(ctx, el, m, { localFrame, palette, mode }) {
   ctx.restore();
 }
 
-function drawArcElement(ctx, el, m, color, localFrame, mode) {
+function drawArcElement(ctx, el, m, color, localFrame, fps, mode) {
+  const rateScale = Math.max(1, fps) / 24;
   const x1 = el.x1 ?? 220;
   const y1 = el.y1 ?? 460;
   const cx = el.cx ?? 640;
@@ -426,7 +493,7 @@ function drawArcElement(ctx, el, m, color, localFrame, mode) {
   const x2 = el.x2 ?? 1060;
   const y2 = el.y2 ?? 460;
   const enter = el.enterFrame ?? 0;
-  const drawFrames = Math.max(4, el.inFrames ?? 20);
+  const drawFrames = Math.max(4, el.inFrames ?? Math.round(20 * rateScale));
   const progress = ease(el.curve || 'expoOut', invLerp(enter, enter + drawFrames, localFrame));
 
   ctx.strokeStyle = color;
@@ -469,7 +536,8 @@ function drawArcElement(ctx, el, m, color, localFrame, mode) {
   }
 }
 
-function drawTextElement(ctx, el, m, color, palette, localFrame, mode) {
+function drawTextElement(ctx, el, m, color, palette, localFrame, fps, mode) {
+  const rateScale = Math.max(1, fps) / 24;
   const fontSize = el.fontSize || 64;
   const weight = el.weight || 700;
   const family =
@@ -490,7 +558,7 @@ function drawTextElement(ctx, el, m, color, palette, localFrame, mode) {
     const targetVal = Number(el.rollTo ?? parseFloat(text) ?? 100);
     const startVal = Number(el.rollFrom ?? 0);
     const enter = el.enterFrame ?? 0;
-    const rollFrames = Math.max(8, el.inFrames ?? 20);
+    const rollFrames = Math.max(8, el.inFrames ?? Math.round(20 * rateScale));
     const p = ease('quintOut', invLerp(enter, enter + rollFrames, localFrame));
     const current = lerp(startVal, targetVal, p);
     const decimals = el.decimals ?? 0;
@@ -526,6 +594,9 @@ function drawTextElement(ctx, el, m, color, palette, localFrame, mode) {
   // type.chars: per-character kinetic rise with shrinking interval
   if (el.motion === 'type.chars') {
     const enter = el.enterFrame ?? 0;
+    const charRiseFrames = Math.max(4, Math.round(9 * rateScale));
+    const charFadeFrames = Math.max(2, Math.round(4 * rateScale));
+    const stagger = el.staggerFrames ?? Number((1.6 * rateScale).toFixed(2));
     lines.forEach((line, lineIdx) => {
       const yOff = (lineIdx - (lines.length - 1) / 2) * lineHeight;
       const chars = Array.from(line);
@@ -534,9 +605,9 @@ function drawTextElement(ctx, el, m, color, palette, localFrame, mode) {
       let cursorX = el.align === 'left' ? 0 : el.align === 'right' ? -fullW : -fullW / 2;
 
       chars.forEach((ch, ci) => {
-        const charStart = enter + ci * (el.staggerFrames ?? 1.6);
-        const cp = ease('expoOut', invLerp(charStart, charStart + 9, localFrame));
-        const charAlpha = clamp(invLerp(charStart, charStart + 4, localFrame));
+        const charStart = enter + ci * stagger;
+        const cp = ease('expoOut', invLerp(charStart, charStart + charRiseFrames, localFrame));
+        const charAlpha = clamp(invLerp(charStart, charStart + charFadeFrames, localFrame));
         ctx.save();
         ctx.globalAlpha *= charAlpha;
         ctx.fillStyle = color;

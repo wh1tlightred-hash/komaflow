@@ -105,12 +105,13 @@ export class AudioEngine {
     const beats = [];
     const avg = this.waveform.reduce((a, b) => a + b, 0) / Math.max(1, this.waveform.length);
     const threshold = Math.max(0.45, avg * 1.42);
-    let lastBeatFrame = -8;
+    const minBeatGap = Math.max(4, Math.round(fps / 3));
+    let lastBeatFrame = -minBeatGap;
     for (let i = 1; i < this.waveform.length - 1; i++) {
       const v = this.waveform[i];
       if (v > threshold && v >= this.waveform[i - 1] && v >= this.waveform[i + 1]) {
         const frame = Math.round((i / this.waveform.length) * totalFrames);
-        if (frame - lastBeatFrame >= 8) {
+        if (frame - lastBeatFrame >= minBeatGap) {
           beats.push(frame);
           lastBeatFrame = frame;
         }

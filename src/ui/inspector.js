@@ -14,6 +14,11 @@ export function renderInspector(container, film, sceneIndex, { onSceneMutated, o
     return;
   }
 
+  const fps = film.fps || 24;
+  const minSceneFrames = Math.max(12, Math.round(fps * 0.5));
+  const maxSceneFrames = fps * 12;
+  const maxInFrames = fps * 4;
+
   const transitionOptions = TRANSITION_TYPES.map(
     (t) => `<option value="${t.id}"${(scene.transition || 'cut') === t.id ? ' selected' : ''}>${t.label}</option>`
   ).join('');
@@ -69,7 +74,7 @@ export function renderInspector(container, film, sceneIndex, { onSceneMutated, o
             </label>
             <label class="field">
               <span>时长格</span>
-              <input class="studio-input" data-field="inFrames" type="number" min="2" max="96" value="${el.inFrames ?? 12}" />
+              <input class="studio-input" data-field="inFrames" type="number" min="1" max="${maxInFrames}" value="${el.inFrames ?? Math.round((fps / 24) * 12)}" />
             </label>
             ${
               el.type === 'text' || el.type === 'badge'
@@ -125,8 +130,8 @@ export function renderInspector(container, film, sceneIndex, { onSceneMutated, o
 
       <div class="compact-grid">
         <label class="field">
-          <span>镜头时长 (格 / 24fps)</span>
-          <input id="insp-scene-dur" class="studio-input" type="number" min="18" max="240" value="${scene.durationFrames || 60}" />
+          <span>镜头时长 (格 / ${fps}fps)</span>
+          <input id="insp-scene-dur" class="studio-input" type="number" min="${minSceneFrames}" max="${maxSceneFrames}" value="${scene.durationFrames || fps * 2}" />
         </label>
         <label class="field">
           <span>背景色</span>
@@ -159,7 +164,7 @@ export function renderInspector(container, film, sceneIndex, { onSceneMutated, o
     onSceneMutated(sceneIndex, false);
   });
   container.querySelector('#insp-scene-dur')?.addEventListener('change', (e) => {
-    scene.durationFrames = Math.max(18, Math.min(240, Number(e.target.value) || 60));
+    scene.durationFrames = Math.max(minSceneFrames, Math.min(maxSceneFrames, Number(e.target.value) || fps * 2));
     onSceneMutated(sceneIndex, true);
   });
   container.querySelector('#insp-scene-bg')?.addEventListener('change', (e) => {

@@ -133,14 +133,19 @@ export async function applyReviewPatch({ film, packet, aiConfig = {} }) {
     changes.push('元素已水平居中');
   }
 
-  // 5. Timing & motion style adjustments
+  // 5. Timing & motion style adjustments (scaled cleanly to film fps)
+  const rateScale = Math.max(1, nextFilm.fps || 24) / 24;
   if (/(提前|快一点|太慢|加速|faster|earlier)/i.test(note) && target) {
-    target.enterFrame = Math.max(0, (target.enterFrame ?? 4) - 4);
-    target.inFrames = Math.max(4, Math.round((target.inFrames ?? 12) * 0.7));
+    const nudge = Math.max(1, Math.round(4 * rateScale));
+    const minIn = Math.max(2, Math.round(4 * rateScale));
+    target.enterFrame = Math.max(0, (target.enterFrame ?? nudge) - nudge);
+    target.inFrames = Math.max(minIn, Math.round((target.inFrames ?? Math.round(12 * rateScale)) * 0.7));
     changes.push('入场已提前并提速');
   } else if (/(延后|慢一点|太快|减速|slower|later)/i.test(note) && target) {
-    target.enterFrame = (target.enterFrame ?? 4) + 5;
-    target.inFrames = Math.min(36, Math.round((target.inFrames ?? 12) * 1.35));
+    const nudge = Math.max(1, Math.round(5 * rateScale));
+    const maxIn = Math.round(36 * rateScale);
+    target.enterFrame = (target.enterFrame ?? Math.round(4 * rateScale)) + nudge;
+    target.inFrames = Math.min(maxIn, Math.round((target.inFrames ?? Math.round(12 * rateScale)) * 1.35));
     changes.push('入场已延后并放缓');
   }
 
@@ -191,8 +196,8 @@ export async function applyReviewPatch({ film, packet, aiConfig = {} }) {
         radius: 16,
         color: 'accent',
         motion: 'move.pop',
-        enterFrame: Math.max(0, packet.localFrame - 4),
-        inFrames: 8,
+        enterFrame: Math.max(0, packet.localFrame - Math.round(4 * rateScale)),
+        inFrames: Math.max(4, Math.round(8 * rateScale)),
         impactFrame: packet.localFrame,
       });
       changes.push(`已在圈选位置 (${cx}, ${cy}) 新增红点强调元素`);

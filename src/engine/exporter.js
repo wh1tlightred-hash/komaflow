@@ -54,10 +54,17 @@ export async function exportVideoWebM(film, { resolution = '720p', mode = 'final
   ];
   const mimeType = mimeCandidates.find((m) => typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported(m)) || 'video/webm';
 
-  const stream = offscreen.captureStream(fps);
+  let stream;
+  try {
+    stream = offscreen.captureStream(fps);
+  } catch {
+    stream = offscreen.captureStream(60);
+  }
+  const fpsFactor = Math.max(1, fps / 24);
+  const baseBitrate = resolution === '2k' ? 12_000_000 : 5_000_000;
   const recorder = new MediaRecorder(stream, {
     mimeType,
-    videoBitsPerSecond: resolution === '2k' ? 12_000_000 : 5_000_000,
+    videoBitsPerSecond: Math.round(baseBitrate * Math.min(2.6, Math.sqrt(fpsFactor))),
   });
 
   const chunks = [];
@@ -71,11 +78,14 @@ export async function exportVideoWebM(film, { resolution = '720p', mode = 'final
 
   recorder.start();
   const frameIntervalMs = 1000 / fps;
+  const startClock = performance.now();
 
   for (let f = 0; f < totalFrames; f++) {
     renderFrame(ctx, film, f, { mode });
     if (onProgress) onProgress((f + 1) / totalFrames, f + 1, totalFrames);
-    await new Promise((r) => setTimeout(r, frameIntervalMs));
+    const nextDeadline = startClock + (f + 1) * frameIntervalMs;
+    const waitMs = nextDeadline - performance.now();
+    await new Promise((r) => setTimeout(r, waitMs > 1 ? waitMs : 0));
   }
 
   recorder.stop();
@@ -117,19 +127,19 @@ export function exportStandaloneHtml(film) {
   </div>
 <script>
 const FILM = ${filmJson};
-const VW = 1280, VH = 720, FPS = FILM.fps || 24;
+const VW = 1280, VH = 720, FPS = FILM.fps || 24, RATE = FPS / 24;
 const clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v));
 const lerp=(a,b,t)=>a+(b-a)*t;
 const invLerp=(a,b,v)=>b===a?0:clamp((v-a)/(b-a));
 const CURVES={
   linear:t=>t, snap:t=>t===1?1:1-Math.pow(2,-12*t), expoOut:t=>t===1?1:1-Math.pow(2,-10*t),
   expoIn:t=>t===0?0:Math.pow(2,10*t-10), p4out:t=>1-Math.pow(1-t,4), quintOut:t=>1-Math.pow(1-t,5),
-  p3in:t=>t*t*t, sine:t=>-(Math.cos(Math.PI*t)-1)/2,
-  back:t=>1+2.70158*Math.pow(t-1,3)+1.70158*Math.pow(t-1,2),
+  p3in:t=>t*t*t, sine:t=>(1-Math.cos(Math.PI*t))/2,
+  back:t=>(t===0||t===1)?t:1+2.70158*Math.pow(t-1,3)+1.70158*Math.pow(t-1,2),
   elastic:t=>(t===0||t===1)?t:Math.pow(2,-10*t)*Math.sin((t*10-0.75)*(2*Math.PI/3))+1
 };
 const ease=(n,t)=>(CURVES[n]||CURVES.expoOut)(clamp(t));
-let total=0; const ranges=FILM.scenes.map(s=>{const d=Math.max(12,s.durationFrames||48);const r={s,start:total,end:total+d,d};total+=d;return r;});
+let total=0; const ranges=FILM.scenes.map(s=>{const d=Math.max(Math.round(FPS*0.5),s.durationFrames||FPS*2);const r={s,start:total,end:total+d,d};total+=d;return r;});
 const canvas=document.getElementById('c'), ctx=canvas.getContext('2d'), scrub=document.getElementById('scrub'), tc=document.getElementById('tc');
 scrub.max = Math.max(0, total-1);
 function col(tok){const p=FILM.palette||{bg:'#111112',fg:'#F4F2ED',accent:'#E5392E',muted:'#8A8882'};return p[tok]||tok||p.fg;}
@@ -138,7 +148,7 @@ function render(f){
   const lf=f-r.start, s=r.s;
   ctx.fillStyle=s.bg||col('bg'); ctx.fillRect(0,0,VW,VH);
   for(const el of (s.elements||[])){
-    const en=el.enterFrame||0, ex=el.exitFrame??r.d, inf=Math.max(1,el.inFrames||12), outf=Math.max(1,el.outFrames||6);
+    const en=el.enterFrame||0, ex=el.exitFrame??r.d, inf=Math.max(1,el.inFrames||Math.round(12*RATE)), outf=Math.max(1,el.outFrames||Math.round(6*RATE));
     if(lf<en||lf>ex) continue;
     const fIn=invLerp(en,en+inf,lf), fOut=ex<r.d?invLerp(ex-outf,ex,lf):0;
     const p=ease(el.curve||'expoOut',fIn), pOut=ease('p3in',fOut);
@@ -146,11 +156,11 @@ function render(f){
     if(el.motion==='move.rise') dy=lerp(34,0,p)+lerp(0,18,pOut);
     else if(el.motion==='move.arrive') dx=lerp(el.fromX??-180,0,p);
     else if(el.motion==='move.pop') sc=lerp(0.35,1,ease('back',fIn));
-    else if(el.motion==='type.slam') sc=lerp(2.1,1,ease('snap',invLerp(en,en+6,lf)));
+    else if(el.motion==='type.slam') sc=lerp(2.1,1,ease('snap',invLerp(en,en+Math.max(4,Math.round(6*RATE)),lf)));
     ctx.save(); ctx.globalAlpha=op*(el.opacity??1);
     const c=col(el.color);
     let x=(el.x??VW/2)+dx, y=(el.y??VH/2)+dy;
-    if(el.arcPath){const a=el.arcPath, t=ease(el.curve||'expoOut',invLerp(a.startFrame??en,a.endFrame??en+24,lf)), u=1-t; x=u*u*a.x1+2*u*t*a.cx+t*t*a.x2; y=u*u*a.y1+2*u*t*a.cy+t*t*a.y2;}
+    if(el.arcPath){const a=el.arcPath, t=ease(el.curve||'expoOut',invLerp(a.startFrame??en,a.endFrame??en+FPS,lf)), u=1-t; x=u*u*a.x1+2*u*t*a.cx+t*t*a.x2; y=u*u*a.y1+2*u*t*a.cy+t*t*a.y2;}
     if(el.type==='arc'){
       const pr=ease(el.curve||'expoOut',fIn); ctx.strokeStyle=c; ctx.lineWidth=el.strokeWidth||3; ctx.beginPath();
       for(let i=0;i<=Math.floor(48*pr);i++){const t=i/48,u=1-t;const px=u*u*el.x1+2*u*t*el.cx+t*t*el.x2,py=u*u*el.y1+2*u*t*el.cy+t*t*el.y2;i?ctx.lineTo(px,py):ctx.moveTo(px,py);}
@@ -167,18 +177,24 @@ function render(f){
     else if(el.type==='ring'||el.type==='circle'){ctx.strokeStyle=c;ctx.lineWidth=el.strokeWidth||2;ctx.beginPath();ctx.arc(0,0,el.radius||90,0,Math.PI*2);ctx.stroke();}
     ctx.restore();
   }
-  scrub.value=f; tc.textContent='F'+String(f).padStart(3,'0')+'/'+total+' ('+(f/FPS).toFixed(2)+'s)';
+  scrub.value=f; tc.textContent=FPS+'FPS · F'+String(f).padStart(FPS>=100?4:3,'0')+'/'+total+' ('+(f/FPS).toFixed(2)+'s)';
 }
-let frame=0, playing=true, last=performance.now();
-function loop(now){if(playing&&now-last>=1000/FPS){last=now;frame=(frame+1)%total;render(frame);}requestAnimationFrame(loop);}
-document.getElementById('play').onclick=()=>{playing=!playing;};
-scrub.oninput=e=>{playing=false;frame=Number(e.target.value);render(frame);};
+let frame=0, playing=true, originTime=performance.now(), originFrame=0;
+function loop(now){
+  if(playing){
+    const target=Math.floor(originFrame+((now-originTime)/1000)*FPS)%total;
+    if(target!==frame){frame=target;render(frame);}
+  }
+  requestAnimationFrame(loop);
+}
+document.getElementById('play').onclick=()=>{playing=!playing;if(playing){originTime=performance.now();originFrame=frame;}};
+scrub.oninput=e=>{playing=false;frame=Number(e.target.value);originFrame=frame;render(frame);};
 render(0); requestAnimationFrame(loop);
 </script>
 </body>
 </html>`;
   const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
-  downloadBlob(blob, `${safe}.film.html`);
+  downloadBlob(blob, `${safe}_${film.fps || 24}fps.film.html`);
 }
 
 function sanitizeName(str) {

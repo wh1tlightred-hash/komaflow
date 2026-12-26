@@ -11,7 +11,7 @@
     />
     <meta
       name="description"
-      content="基于 Chiakis-video-skill 理念构建的 AI 确定性动效设计工作台：一句话导演 24fps 网页短片、审片室圈选局部精修、波形卡点与一键导出。"
+      content="基于 Chiakis-video-skill 理念构建的 AI 确定性动效设计工作台：支持 24/60/120fps 一句话导演网页短片、审片室圈选局部精修、波形卡点与一键导出。"
     />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -27,7 +27,7 @@
         <div class="header-left">
           <div class="brand-lockup" title="Chiaki Motion Studio — 基于 qianqiucn/Chiakis-video-skill">
             <h1 class="brand-name">CHIAKI STUDIO<span class="brand-period" aria-hidden="true"></span></h1>
-            <span class="brand-tagline">24FPS DETERMINISTIC MOTION</span>
+            <span class="brand-tagline">24 · 60 · 120 FPS MOTION</span>
           </div>
           <div class="header-divider"></div>
           <input
@@ -49,6 +49,17 @@
               成片 Final
             </button>
           </div>
+          <div class="fps-switch" role="group" aria-label="帧率切换">
+            <button id="fps-btn-24" class="fps-btn is-active" data-fps="24" type="button" title="24fps 电影胶片感">
+              24fps
+            </button>
+            <button id="fps-btn-60" class="fps-btn" data-fps="60" type="button" title="60fps 高帧丝滑">
+              60fps
+            </button>
+            <button id="fps-btn-120" class="fps-btn" data-fps="120" type="button" title="120fps 超高刷动效">
+              120fps
+            </button>
+          </div>
         </div>
 
         <div class="header-right">
@@ -66,11 +77,11 @@
             <div id="export-dropdown" class="dropdown-menu" hidden>
               <button id="export-webm-720" class="dropdown-item" type="button">
                 <strong>导出 720p 预览视频 (.webm)</strong>
-                <span>1280×720 · 24fps 确定性渲染</span>
+                <span id="export-720-desc">1280×720 · 24fps 确定性渲染</span>
               </button>
               <button id="export-webm-2k" class="dropdown-item" type="button">
                 <strong>导出 2K 母版视频 (.webm)</strong>
-                <span>2560×1440 · 高码率成片</span>
+                <span id="export-2k-desc">2560×1440 · 24fps 高码率成片</span>
               </button>
               <button id="export-html-film" class="dropdown-item" type="button">
                 <strong>导出独立网页片 (.film.html)</strong>
@@ -111,13 +122,21 @@
                 id="director-prompt"
                 class="prompt-textarea"
                 rows="3"
-                placeholder="例如：用黑白红极简风做一支 12 秒片头，红色句号砸下后引出四个核心卖点..."
+                placeholder="例如：用黑白红极简风做一支 12 秒 60帧片头，红色句号砸下后引出四个核心卖点..."
               ></textarea>
 
-              <div class="compact-grid">
+              <div class="director-meta-grid">
                 <label class="field">
                   <span>片种 Pack</span>
                   <select id="pack-select" class="studio-select"></select>
+                </label>
+                <label class="field">
+                  <span>帧率 FPS</span>
+                  <select id="fps-select" class="studio-select">
+                    <option value="24">24 fps</option>
+                    <option value="60">60 fps</option>
+                    <option value="120">120 fps</option>
+                  </select>
                 </label>
                 <label class="field">
                   <span>时长 (秒)</span>
@@ -192,13 +211,13 @@
           </section>
         </aside>
 
-        <!-- Right Workspace: 16:9 Cinema Stage + 审片室 + Transport + 24fps Timeline -->
+        <!-- Right Workspace: 16:9 Cinema Stage + 审片室 + Transport + Timeline -->
         <section class="stage-workspace">
           <!-- Stage Header Strip -->
           <div class="stage-topbar">
             <div class="stage-meta-left">
               <span id="current-scene-label" class="shot-pill">01 · 一句话落下</span>
-              <span class="resolution-tag">16:9 · 1280×720 · 24FPS</span>
+              <span id="resolution-tag" class="resolution-tag">16:9 · 1280×720 · 24FPS</span>
             </div>
             <div class="stage-meta-right">
               <button id="toggle-review-btn" class="review-toggle-btn" type="button" title="快捷键 R：暂停并在画面上圈选局部修改">

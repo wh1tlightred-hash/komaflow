@@ -25,11 +25,12 @@ export const MOTION_LIBRARY = [
  * @param {number} sceneDuration - Total frames of scene
  * @returns {object} Evaluated transform & typography metadata
  */
-export function evaluateElementMotion(el, localFrame, sceneDuration) {
+export function evaluateElementMotion(el, localFrame, sceneDuration, fps = 24) {
+  const rateScale = Math.max(1, fps) / 24;
   const enter = el.enterFrame ?? 0;
   const exit = el.exitFrame ?? sceneDuration;
-  const inFrames = Math.max(1, el.inFrames ?? 12);
-  const outFrames = Math.max(1, el.outFrames ?? 6);
+  const inFrames = Math.max(1, el.inFrames ?? Math.round(12 * rateScale));
+  const outFrames = Math.max(1, el.outFrames ?? Math.round(6 * rateScale));
   const curveName = el.curve || 'expoOut';
   const motion = el.motion || 'move.rise';
 
@@ -42,6 +43,7 @@ export function evaluateElementMotion(el, localFrame, sceneDuration) {
     ? invLerp(exit - outFrames, exit, localFrame)
     : 0;
   const aliveFrames = localFrame - enter;
+  const aliveSec = aliveFrames / Math.max(1, fps);
 
   let dx = 0;
   let dy = 0;
@@ -54,7 +56,8 @@ export function evaluateElementMotion(el, localFrame, sceneDuration) {
   switch (motion) {
     case 'move.rise': {
       const p = ease(curveName || 'expoOut', fIn);
-      const fadeIn = clamp(invLerp(enter, enter + Math.min(6, inFrames), localFrame));
+      const fadeFrames = Math.max(1, Math.min(Math.round(6 * rateScale), inFrames));
+      const fadeIn = clamp(invLerp(enter, enter + fadeFrames, localFrame));
       const pOut = ease('p3in', fOut);
       dy = lerp(34, 0, p) + lerp(0, 18, pOut);
       opacity = fadeIn * (1 - pOut);
@@ -80,8 +83,8 @@ export function evaluateElementMotion(el, localFrame, sceneDuration) {
     case 'move.drift': {
       const fadeIn = ease('sine', fIn);
       const pOut = ease('sine', fOut);
-      dx = Math.sin(aliveFrames * 0.06) * 10;
-      dy = Math.cos(aliveFrames * 0.045) * 7;
+      dx = Math.sin(aliveSec * 1.44) * 10;
+      dy = Math.cos(aliveSec * 1.08) * 7;
       opacity = fadeIn * (1 - pOut);
       break;
     }
@@ -93,12 +96,14 @@ export function evaluateElementMotion(el, localFrame, sceneDuration) {
       break;
     }
     case 'type.slam': {
-      const slamFrames = Math.max(4, Math.min(8, inFrames));
+      const slamFrames = Math.max(Math.round(4 * rateScale), Math.min(Math.round(8 * rateScale), inFrames));
+      const fadeFrames = Math.max(2, Math.round(2 * rateScale));
+      const flashPad = Math.max(2, Math.round(2 * rateScale));
       const p = ease('snap', invLerp(enter, enter + slamFrames, localFrame));
       const pOut = ease('p3in', fOut);
       scale = lerp(2.15, 1.0, p) * lerp(1, 0.94, pOut);
-      opacity = clamp(invLerp(enter, enter + 2, localFrame)) * (1 - pOut);
-      slamFlash = localFrame >= enter + slamFrames - 2 && localFrame <= enter + slamFrames + 2 ? 1 : 0;
+      opacity = clamp(invLerp(enter, enter + fadeFrames, localFrame)) * (1 - pOut);
+      slamFlash = localFrame >= enter + slamFrames - flashPad && localFrame <= enter + slamFrames + flashPad ? 1 : 0;
       break;
     }
     case 'type.reveal': {
@@ -135,7 +140,7 @@ export function evaluateElementMotion(el, localFrame, sceneDuration) {
 
   // Optional subtle settle drift after arrival (Chiaki move.settle)
   if (el.settlePxPerSec && aliveFrames > inFrames) {
-    const secs = (aliveFrames - inFrames) / 24;
+    const secs = (aliveFrames - inFrames) / Math.max(1, fps);
     dx += secs * el.settlePxPerSec;
   }
 
